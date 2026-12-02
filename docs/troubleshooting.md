@@ -17,6 +17,13 @@ Pengoptimal baterai (Doze, mode hemat merek tertentu) menghentikan layanan. Buka
    `adb shell pm grant io.transclip.app android.permission.WRITE_SECURE_SETTINGS`
    Tanpa izin itu, matikan lalu nyalakan lagi layanannya secara manual.
 
+## Aplikasi m-banking menolak dibuka ("aplikasi berbahaya")
+Aplikasi bank memeriksa siapa yang memasang setiap layanan Aksesibilitas yang aktif dan hanya mempercayai Google Play. APK yang dipasang manual tercatat "dari sumber tidak dikenal", jadi TransClip ditandai walaupun isinya tidak berubah. Pasang ulang dengan installer tercatat Google Play (data dan pairing tetap ada):
+- **Dari PC (adb):** klik dua kali `Update-TransClip.cmd` (menu untuk PC ini dan setiap HP yang terhubung USB), atau `.\scripts\install-android.ps1 -Serial <serial>` (atau `adb install -r -i com.android.vending TransClip-<ver>.apk`), lalu matikan dan nyalakan lagi layanan Aksesibilitas TransClip.
+- **Tanpa PC:** pakai Shizuku dan installer yang bisa mengatur sumber pemasangan (mis. InstallerX/King Installer), pilih installer `com.android.vending`.
+
+Cek hasilnya: `adb shell dumpsys package io.transclip.app | grep installerPackageName` harus menampilkan `com.android.vending`. Memasang APK lewat file manager atau browser mengembalikan status ini, jadi setiap update dipasang dengan cara yang sama.
+
 ## Bluetooth tidak tersambung otomatis
 Pasangkan (pair) HP dengan PC di pengaturan Bluetooth sistem, sekali saja. Bluetooth hanya dipakai bila Wi-Fi putus atau berbeda jaringan; saat satu Wi-Fi, LAN yang dipakai.
 

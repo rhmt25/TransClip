@@ -48,6 +48,9 @@ $apkDir = "$root\android\app\build\outputs\apk\release"
 $apk = Get-ChildItem $apkDir -Filter '*.apk' | Select-Object -First 1
 if (-not $apk) { throw "no APK found in $apkDir" }
 Copy-Item $apk.FullName "$dist\TransClip-$version.apk" -Force
+# Stamp both files with the build time: update-devices.ps1 compares it with the newest source file.
+$now = Get-Date
+foreach ($f in @("$dist\TransClip-$version-windows-x64.exe", "$dist\TransClip-$version.apk")) { (Get-Item $f).LastWriteTime = $now }
 if ($apk.Name -like '*unsigned*') {
     Write-Warning 'The APK is unsigned: create android\keystore.properties (see docs\release.md) to sign it.'
 }
