@@ -805,16 +805,12 @@ pub async fn run(input: HostInput, ui: UiHandle, mut commands: mpsc::UnboundedRe
                 }
             }
             ToEngine::SendFiles => {
-                // The tray asked for "Kirim file...": pick files, then send to every online device.
-                let hub = Arc::clone(&hub);
+                // The tray asked for "Kirim file...": pick files, then let the user choose the
+                // target device (or all) in the picker window.
                 tokio::task::spawn_blocking(move || {
                     if let Some(files) = rfd::FileDialog::new().pick_files() {
-                        if let Err(e) = hub.send_paths(&files, "all") {
-                            tracing::warn!(error = %e, "tray send failed");
-                            hub.ui.send(ToUi::Notify {
-                                title: strings::APP_NAME.into(),
-                                text: "Tidak ada perangkat yang online".into(),
-                            });
+                        if let Err(e) = crate::settings::launch_send_picker(&files) {
+                            tracing::warn!(error = %e, "could not open the device picker");
                         }
                     }
                 });

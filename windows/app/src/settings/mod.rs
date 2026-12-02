@@ -124,6 +124,17 @@ impl Backend {
 
 // ---------------------------------------------------------------------------------- picker
 
+/// Opens the device picker (`--send-ui`) in its own process for `paths`, so "Kirim file" lets the
+/// user choose a device or all of them, exactly like the SendTo shortcut.
+pub fn launch_send_picker<S: AsRef<std::ffi::OsStr>>(paths: &[S]) -> std::io::Result<()> {
+    let exe = std::env::current_exe()?;
+    std::process::Command::new(exe)
+        .arg("--send-ui")
+        .args(paths)
+        .spawn()
+        .map(|_| ())
+}
+
 /// Small window listing the online devices; sends `paths` to the chosen one (SendTo shortcut).
 pub fn run_send_picker(paths: Vec<String>) -> i32 {
     let Some(backend) = runtime() else { return 1 };
@@ -236,28 +247,21 @@ impl eframe::App for PickerApp {
                     return;
                 }
                 let peers = self.peers.clone();
-                if peers.len() > 1 {
-                    let all = ui.add_sized(
-                        [ui.available_width(), 38.0],
-                        egui::Button::new(RichText::new("Semua perangkat").color(p.on_accent))
-                            .fill(p.accent)
-                            .corner_radius(CornerRadius::same(6)),
-                    );
-                    if all.clicked() {
-                        self.send(&ctx, "all");
+                let mut chosen: Option<String> = None;
+                ui.spacing_mut().item_spacing.y = 8.0;
+                ui.spacing_mut().button_padding = egui::vec2(14.0, 10.0);
+                ui.with_layout(egui::Layout::top_down_justified(egui::Align::Center), |ui| {
+                    if peers.len() > 1 && theme::primary_button(ui, &p, "Semua perangkat").clicked() {
+                        chosen = Some("all".to_owned());
                     }
-                }
-                for (id, name) in peers {
-                    let b = ui.add_sized(
-                        [ui.available_width(), 38.0],
-                        egui::Button::new(RichText::new(name))
-                            .fill(p.surface)
-                            .stroke(egui::Stroke::new(1.0, p.border))
-                            .corner_radius(CornerRadius::same(6)),
-                    );
-                    if b.clicked() {
-                        self.send(&ctx, &id);
+                    for (id, name) in &peers {
+                        if theme::secondary_button(ui, &p, name).clicked() {
+                            chosen = Some(id.clone());
+                        }
                     }
+                });
+                if let Some(to) = chosen {
+                    self.send(&ctx, &to);
                 }
                 if !self.message.is_empty() {
                     ui.label(RichText::new(&self.message).color(p.err));
@@ -509,13 +513,8 @@ impl SettingsApp {
 
     fn send_files_dialog(&mut self) {
         if let Some(files) = rfd::FileDialog::new().pick_files() {
-            let paths: Vec<String> = files.iter().map(|f| f.display().to_string()).collect();
-            match self
-                .backend
-                .call("send_files", json!({ "paths": paths, "to": "all" }))
-            {
-                Ok(_) => self.info("Pengiriman dimulai."),
-                Err(e) => self.error(format!("Gagal mengirim: {e}")),
+            if let Err(e) = launch_send_picker(&files) {
+                self.error(format!("Gagal membuka pemilih perangkat: {e}"));
             }
         }
     }

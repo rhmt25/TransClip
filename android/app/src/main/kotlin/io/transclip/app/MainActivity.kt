@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,6 +41,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -82,6 +84,9 @@ import io.transclip.app.ui.Checkbox
 import io.transclip.app.ui.HomeActions
 import io.transclip.app.ui.HomeScreen
 import io.transclip.app.ui.PairingActions
+import io.transclip.app.ui.PrimaryButton
+import io.transclip.app.ui.Rule
+import io.transclip.app.ui.SecondaryButton
 import io.transclip.app.ui.PairingContent
 import io.transclip.app.ui.SettingsActions
 import io.transclip.app.ui.SettingsScreen
@@ -204,16 +209,24 @@ class MainActivity : ComponentActivity() {
         }
 
         // --- sending files
+        // Files waiting for the user to choose a target device (only asked when several are online).
+        var pendingFiles by remember { mutableStateOf<List<java.io.File>?>(null) }
+        val sendTo: (List<java.io.File>, List<DeviceId>) -> Unit = { files, to ->
+            scope.launch {
+                val n = app.engine.sendFiles(files, to)
+                say(getString(if (n > 0) R.string.share_sent else R.string.share_no_device, n))
+            }
+        }
         val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             if (uris.isNotEmpty()) {
                 scope.launch {
                     val files = withContext(Dispatchers.IO) { uris.mapNotNull { copyToCache(this@MainActivity, it) } }
-                    val n = app.engine.sendFiles(files)
-                    say(getString(if (n > 0) R.string.share_sent else R.string.share_no_device, n))
+                    if (files.isEmpty()) return@launch
+                    val online = AppState.peers.value.count { it.state == io.transclip.engine.PeerState.ONLINE }
+                    if (online > 1) pendingFiles = files else sendTo(files, emptyList())
                 }
             }
         }
-
         // --- pairing
         var pendingJoin by remember { mutableStateOf<String?>(null) }
         val doJoin: (String) -> Unit = { text ->
@@ -497,6 +510,30 @@ class MainActivity : ComponentActivity() {
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                     containerColor = t.canvas,
                 ) { PairingContent(paired, code, invite, inviteExpiresAt, scanning, cameraOk, pairing) }
+            }
+            pendingFiles?.let { files ->
+                val online = peers.filter { it.state == io.transclip.engine.PeerState.ONLINE }
+                @OptIn(ExperimentalMaterial3Api::class)
+                ModalBottomSheet(
+                    onDismissRequest = { pendingFiles = null },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    containerColor = tokens.canvas,
+                ) {
+                    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.share_pick_title), style = MaterialTheme.typography.titleMedium, color = tokens.text)
+                        Rule(Modifier.padding(bottom = 4.dp))
+                        PrimaryButton(stringResource(R.string.share_all_devices), Modifier.fillMaxWidth()) {
+                            pendingFiles = null
+                            sendTo(files, emptyList())
+                        }
+                        online.forEach { p ->
+                            SecondaryButton(p.name.ifEmpty { p.id.toHex().take(8) }, Modifier.fillMaxWidth()) {
+                                pendingFiles = null
+                                sendTo(files, listOf(p.id))
+                            }
+                        }
+                    }
+                }
             }
         }
     }
