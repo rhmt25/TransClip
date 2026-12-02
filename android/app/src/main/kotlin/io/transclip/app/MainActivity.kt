@@ -17,6 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,7 +48,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -81,6 +81,7 @@ import io.transclip.app.storage.DEFAULT_RELATIVE_ROOT
 import io.transclip.app.storage.SettingsRepo
 import io.transclip.app.storage.TargetDirRepo
 import io.transclip.app.ui.Checkbox
+import io.transclip.app.ui.DangerButton
 import io.transclip.app.ui.HomeActions
 import io.transclip.app.ui.HomeScreen
 import io.transclip.app.ui.PairingActions
@@ -260,52 +261,9 @@ class MainActivity : ComponentActivity() {
             mutableStateOf(ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
         }
         val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> cameraOk = granted }
-        pendingJoin?.let { text ->
-            AlertDialog(
-                onDismissRequest = { pendingJoin = null },
-                title = { Text(stringResource(R.string.pairing_replace_title)) },
-                text = { Text(stringResource(R.string.pairing_replace_body)) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        pendingJoin = null
-                        doJoin(text)
-                    }) { Text(stringResource(R.string.pairing_replace_confirm), color = tokens.err) }
-                },
-                dismissButton = { TextButton(onClick = { pendingJoin = null }) { Text(stringResource(R.string.cancel)) } },
-            )
-        }
-
         // --- key rotation
         var rotateOpen by remember { mutableStateOf(false) }
         val revoked = remember { mutableStateListOf<DeviceId>() }
-        if (rotateOpen) {
-            AlertDialog(
-                onDismissRequest = { rotateOpen = false },
-                title = { Text(stringResource(R.string.rotate_title)) },
-                text = {
-                    Column {
-                        Text(stringResource(R.string.rotate_body))
-                        peers.forEach { p ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(p.id in revoked) { on -> if (on) revoked.add(p.id) else revoked.remove(p.id) }
-                                Spacer(Modifier.width(8.dp))
-                                Text(p.name.ifEmpty { p.id.toHex().take(8) })
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        rotateOpen = false
-                        val gone = revoked.toList()
-                        revoked.clear()
-                        scope.launch { say(getString(R.string.rotate_done, app.engine.rotateKey(gone))) }
-                    }) { Text(stringResource(R.string.rotate_confirm), color = tokens.err) }
-                },
-                dismissButton = { TextButton(onClick = { rotateOpen = false }) { Text(stringResource(R.string.cancel)) } },
-            )
-        }
-
         // --- permissions
         val askPhotos = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) apply { it.copy(autoScreenshots = true) }
@@ -534,6 +492,55 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
+            pendingJoin?.let { text ->
+                AlertDialog(
+                    onDismissRequest = { pendingJoin = null },
+                    containerColor = t.surface,
+                    titleContentColor = t.text,
+                    textContentColor = t.text2,
+                    shape = RoundedCornerShape(8.dp),
+                    title = { Text(stringResource(R.string.pairing_replace_title)) },
+                    text = { Text(stringResource(R.string.pairing_replace_body)) },
+                    confirmButton = {
+                        DangerButton(stringResource(R.string.pairing_replace_confirm)) {
+                            pendingJoin = null
+                            doJoin(text)
+                        }
+                    },
+                    dismissButton = { SecondaryButton(stringResource(R.string.cancel)) { pendingJoin = null } },
+                )
+            }
+            if (rotateOpen) {
+                AlertDialog(
+                    onDismissRequest = { rotateOpen = false },
+                    containerColor = t.surface,
+                    titleContentColor = t.text,
+                    textContentColor = t.text2,
+                    shape = RoundedCornerShape(8.dp),
+                    title = { Text(stringResource(R.string.rotate_title)) },
+                    text = {
+                        Column {
+                            Text(stringResource(R.string.rotate_body))
+                            peers.forEach { p ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(p.id in revoked) { on -> if (on) revoked.add(p.id) else revoked.remove(p.id) }
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(p.name.ifEmpty { p.id.toHex().take(8) }, color = t.text)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        DangerButton(stringResource(R.string.rotate_confirm)) {
+                            rotateOpen = false
+                            val gone = revoked.toList()
+                            revoked.clear()
+                            scope.launch { say(getString(R.string.rotate_done, app.engine.rotateKey(gone))) }
+                        }
+                    },
+                    dismissButton = { SecondaryButton(stringResource(R.string.cancel)) { rotateOpen = false } },
+                )
             }
         }
     }
